@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Production Status Board (Fixed)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#1a1a2e;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:16px;font-family:'Sarabun',sans-serif}
+.screen{background:#0C447C;width:100%;max-width:480px;min-height:100vh;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;box-shadow: 0 20px 50px rgba(0,0,0,0.5);}
+.topbar{background:#042C53;padding:12px 14px 10px;text-align:center;position:relative}
+.company{font-size:11px;color:#85B7EB;letter-spacing:.08em;margin-bottom:3px}
+.topbar-title{font-size:15px;font-weight:600;color:#E6F1FB}
+.topbar-date{font-size:10px;color:#85B7EB;margin-top:3px}
+.refresh-btn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:rgba(55,138,221,.2);border:0.5px solid #378ADD;color:#85B7EB;font-size:10px;padding:4px 8px;border-radius:12px;cursor:pointer}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px 8px 5px}
+.kpi{border-radius:7px;padding:8px 4px;text-align:center;cursor:pointer}
+.kpi.all{background:#185FA5}.kpi.on{background:#0F6E56}.kpi.off{background:#5F5E5A}.kpi.warn{background:#854F0B}
+.kpi-v{font-size:17px;font-weight:600;color:#E6F1FB}
+.kpi-l{font-size:8px;color:rgba(230,241,251,.7);margin-top:2px}
+.kpi.active-filter{outline:2.5px solid #EF9F27;outline-offset:1px}
+.tbl-wrap{overflow-y:auto;flex:1;padding:0 6px 8px}
+table{width:100%;border-collapse:collapse;font-size:10px}
+th{position:sticky;top:0;background:#042C53;color:#85B7EB;padding:5px 4px;text-align:left;border-bottom:0.5px solid #185FA5;z-index:2}
+th.r{text-align:right}
+td{padding:8px 4px;color:#E6F1FB;border-bottom:0.5px solid rgba(24,95,165,0.2); cursor: pointer;}
+td.r{text-align:right}
+.mc-num{font-size:13px;font-weight:600;color:#fff}
+.job-txt{font-size:10px;color:#9FE1CB;font-weight:500}
+.name-txt{font-size:10px;color:#E6F1FB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+.bar-bg{background:rgba(255,255,255,0.1);border-radius:3px;height:6px;width:100%}
+.bar-fill{height:100%;border-radius:3px;transition: width 0.5s ease-in-out}
+
+/* Detail Panel Styles */
+.detail-panel{position:fixed;top:0;left:0;right:0;bottom:0;background:#042C53;display:none;flex-direction:column;z-index:100;max-width:480px;margin:0 auto}
+.dp-body{padding:20px;overflow-y:auto}
+.stat-box {background: #0C447C; border-radius: 8px; padding: 12px; text-align: left;}
+.stat-lbl {font-size: 11px; color: #85B7EB; margin-bottom: 5px; font-weight: 500;}
+.stat-val {font-size: 22px; font-weight: 600; color: #E6F1FB;}
+.info-row {display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgba(133, 183, 235, 0.15);}
+.info-lbl {color: #85B7EB; font-size: 13px;}
+.info-val {color: #E6F1FB; font-size: 13px; text-align: right; font-weight: 500;}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="topbar">
+    <div class="company" id="updateTime">กำลังซิงค์ข้อมูล...</div>
+    <div class="topbar-title">Production Status Board</div>
+    <div class="topbar-date" id="dateNow"></div>
+    <button class="refresh-btn" onclick="loadData()">⟳ รีเฟรช</button>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi all active-filter" id="kpi-all" onclick="setFilter('all')"><div class="kpi-v" id="kv-all">0</div><div class="kpi-l">ทั้งหมด</div></div>
+    <div class="kpi on" id="kpi-on" onclick="setFilter('on')"><div class="kpi-v" id="kv-on">0</div><div class="kpi-l">กำลังผลิต</div></div>
+    <div class="kpi off" id="kpi-off" onclick="setFilter('off')"><div class="kpi-v" id="kv-off">0</div><div class="kpi-l">ปิด/รอ</div></div>
+    <div class="kpi warn" id="kpi-warn" onclick="setFilter('warn')"><div class="kpi-v" id="kv-warn">0</div><div class="kpi-l">ใกล้ครบ</div></div>
+  </div>
+
+  <div id="configArea"></div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr>
+        <th style="width:45px">M/C</th>
+        <th style="width:75px">เลข JOB</th>
+        <th>ชื่อสินค้า / รหัส</th>
+        <th class="r">ผลิตแล้ว</th>
+        <th class="r">ต้องผลิต</th>
+        <th style="width:60px">คืบหน้า</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="footer" style="padding:10px; text-align:center; background:#042C53; border-top:1px solid #185FA5">
+    <div style="font-size:9px; color:#378ADD" id="footerTxt">ระบบอัปเดตอัตโนมัติทุก 1 นาที</div>
+  </div>
+</div>
+
+<!-- DETAIL PANEL -->
+<div class="detail-panel" id="detailPanel">
+  <div style="background:#0C447C; padding:15px; display:flex; align-items:center; gap:15px">
+    <button onclick="closeDetail()" style="background:#185FA5; color:#fff; border:none; padding:5px 15px; border-radius:15px; cursor:pointer">‹ กลับ</button>
+    <div id="dp-mc-title" style="font-weight:600; color:#fff; font-size: 16px;"></div>
+  </div>
+  <div class="dp-body" id="dp-body"></div>
+</div>
+
+<script>
+let API_URL = localStorage.getItem('apiUrl') || '';
+let DATA = [];
+let currentFilter = 'all';
+
+const pct = r => r.target > 0 ? Math.min(100, Math.round((r.done / r.target) * 100)) : 0;
+const isWarn = r => r.status === 'กำลังผลิต' && pct(r) >= 80 && pct(r) < 100;
+const barColor = (p, s) => s !== 'กำลังผลิต' ? '#5F5E5A' : (p >= 100 ? '#E24B4A' : (p >= 80 ? '#EF9F27' : '#1D9E75'));
+
+async function loadData() {
+    if (!API_URL) { showConfig(); return; }
+    document.getElementById('updateTime').textContent = "⏳ กำลังอัปเดต...";
+    
+    try {
+        const res = await fetch(API_URL);
+        const raw = await res.json();
+        
+        DATA = raw.map((r, index) => ({
+            ...r,
+            id: index, // ใช้ index เป็น id แทนการส่ง object เข้าไปใน onclick
+            target: Number(r.target) || 0,
+            done: Number(r.done) || 0,
+            bags: Number(r.bags) || 0,
+            progress: pct(r)
+        }));
+
+        updateKPI();
+        renderTable();
+        document.getElementById('updateTime').textContent = "✅ อัปเดตล่าสุด: " + new Date().toLocaleTimeString('th-TH');
+    } catch (e) {
+        document.getElementById('updateTime').textContent = "❌ เชื่อมต่อล้มเหลว";
+    }
+}
+
+function renderTable() {
+    const tbody = document.getElementById('tbody');
+    let filtered = DATA.filter(r => {
+        if (currentFilter === 'all') return true;
+        if (currentFilter === 'on') return r.status === 'กำลังผลิต' && !isWarn(r);
+        if (currentFilter === 'off') return r.status !== 'กำลังผลิต';
+        if (currentFilter === 'warn') return isWarn(r);
+		
+    });
+
+    tbody.innerHTML = filtered.map(r => {
+        const remain = Math.max(0, r.target - r.done);
+        return `
+        <tr onclick="openDetailById(${r.id})">
+            <td><div class="mc-num">${r.mc}</div><div style="font-size:8px; color:${r.status==='กำลังผลิต'?'#9FE1CB':'#B4B2A9'}">${r.status==='กำลังผลิต'?'● ผลิต':'○ ปิด'}</div></td>
+            <td class="job-txt">${r.job}</td>
+            <td>
+                <div class="name-txt">${r.name}</div>
+                <div style="font-size:8px; color:#85B7EB">${r.code} | <span style="color:#EF9F27">ส่ง: ${r.due}</span></div>
+            </td>
+            <td class="r">${r.done.toLocaleString()}</td>
+            <td class="r" style="color:#EF9F27">${remain.toLocaleString()}</td>
+            <td>
+                <div class="bar-bg"><div class="bar-fill" style="width:${r.progress}%; background:${barColor(r.progress, r.status)}"></div></div>
+                <div style="font-size:9px; text-align:right; margin-top:2px; color:${barColor(r.progress, r.status)}">${r.progress}%</div>
+            </td>
+        </tr>
+    `}).join('');
+}
+
+// ฟังก์ชันใหม่: ใช้ ID ค้นหาจาก DATA เพื่อป้องกันปัญหา Quote
+function openDetailById(id) {
+    const r = DATA.find(item => item.id === id);
+    if (!r) return;
+
+    const p = pct(r);
+    const color = barColor(p, r.status);
+    const remain = Math.max(0, r.target - r.done);
+    const bagsDone = r.target > 0 ? Math.floor((r.done / r.target) * r.bags) : 0;
+
+    document.getElementById('dp-mc-title').innerHTML = `
+        <div style="display:flex; align-items:center; gap:10px">
+            M/C ${r.mc} 
+            <span style="background:${r.status==='กำลังผลิต'?'#085041':'#333'}; color:#9FE1CB; font-size:11px; padding:3px 10px; border-radius:15px; display:inline-flex; align-items:center; gap:5px">
+                <span style="width:6px; height:6px; background:${r.status==='กำลังผลิต'?'#1D9E75':'#888'}; border-radius:50%"></span> ${r.status}
+            </span>
+        </div>
+    `;
+
+    document.getElementById('dp-body').innerHTML = `
+        <div style="font-size:20px; font-weight:600; color:#fff; margin-bottom:5px">${r.name}</div>
+        <div style="color:#85B7EB; font-size:12px; margin-bottom:20px">${r.job} &nbsp;•&nbsp; กำหนดส่ง ${r.due || '—'}</div>
+        
+        <div class="bar-bg" style="height:10px; margin-bottom:10px">
+            <div class="bar-fill" style="width:${p}%; background:#1D9E75"></div>
+        </div>
+        
+        <div style="display:flex; justify-content:space-between; margin-bottom:25px">
+            <div>
+                <div style="font-size:28px; font-weight:600; color:#1D9E75">${p}%</div>
+                <div style="font-size:11px; color:#85B7EB">ความคืบหน้า</div>
+            </div>
+            <div style="text-align:right">
+                <div style="font-size:28px; font-weight:600; color:#fff">${r.done.toLocaleString()}</div>
+                <div style="font-size:11px; color:#85B7EB">ผลิตแล้ว</div>
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:25px">
+            <div class="stat-box"><div class="stat-lbl">เป้าหมาย</div><div class="stat-val">${r.target.toLocaleString()}</div></div>
+            <div class="stat-box"><div class="stat-lbl">ต้องผลิตอีก</div><div class="stat-val" style="color:#EF9F27">${remain.toLocaleString()}</div></div>
+            <div class="stat-box"><div class="stat-lbl">จำนวนถุง</div><div class="stat-val">${r.bags.toLocaleString()}</div></div>
+            <div class="stat-box"><div class="stat-lbl">ถุงผลิตแล้ว</div><div class="stat-val">${bagsDone.toLocaleString()}</div></div>
+        </div>
+
+        <div class="info-row"><span class="info-lbl">รหัสสินค้า</span><span class="info-val">${r.code}</span></div>
+        <div class="info-row"><span class="info-lbl">ลูกค้า</span><span class="info-val">${r.customer}</span></div>
+        <div class="info-row"><span class="info-lbl">OE</span><span class="info-val">${r.oe || '—'}</span></div>
+        <div class="info-row" style="border:none"><span class="info-lbl">เลข JOB</span><span class="info-val">${r.job}</span></div>
+    `;
+    document.getElementById('detailPanel').style.display = 'flex';
+}
+
+function updateKPI() {
+    document.getElementById('kv-all').textContent = DATA.length;
+    document.getElementById('kv-on').textContent = DATA.filter(r => r.status === 'กำลังผลิต' && !isWarn(r)).length;
+    document.getElementById('kv-off').textContent = DATA.filter(r => r.status !== 'กำลังผลิต').length;
+    document.getElementById('kv-warn').textContent = DATA.filter(r => isWarn(r)).length;
+}
+
+function setFilter(f) {
+    currentFilter = f;
+    document.querySelectorAll('.kpi').forEach(el => el.classList.remove('active-filter'));
+    document.getElementById('kpi-' + f).classList.add('active-filter');
+    renderTable();
+}
+
+function showConfig() {
+    document.getElementById('configArea').innerHTML = `
+        <div style="background:#042C53; padding:15px; margin:10px; border-radius:8px; border:1px solid #378ADD">
+            <div style="font-size:12px; color:#85B7EB; margin-bottom:10px">เชื่อมต่อ Google Sheets API</div>
+            <input type="text" id="urlInp" placeholder="วางลิงก์ Web App URL ที่นี่..." style="width:100%; padding:8px; border-radius:5px; border:none; margin-bottom:10px">
+            <button onclick="saveUrl()" style="width:100%; background:#1D9E75; color:#fff; border:none; padding:10px; border-radius:5px">เชื่อมต่อข้อมูล</button>
+        </div>
+    `;
+}
+
+function saveUrl() {
+    const url = document.getElementById('urlInp').value;
+    if (url) {
+        localStorage.setItem('apiUrl', url);
+        API_URL = url;
+        document.getElementById('configArea').innerHTML = '';
+        loadData();
+    }
+}
+
+function closeDetail() { document.getElementById('detailPanel').style.display = 'none'; }
+
+// Init
+const d = new Date();
+document.getElementById('dateNow').textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+loadData();
+setInterval(loadData, 60000); // อัปเดตทุก 1 นาที
+</script>
+</body>
+</html>
